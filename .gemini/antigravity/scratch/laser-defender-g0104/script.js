@@ -300,7 +300,7 @@ class LaserBeam {
 }
 
 class Enemy {
-  constructor({ x, y, targetX, targetY, radius, speed, health, color, sides }) {
+  constructor({ x, y, targetX, targetY, radius, speed, health, color, sides, points = 100 }) {
     this.x = x;
     this.y = y;
     this.targetX = targetX;
@@ -314,6 +314,7 @@ class Enemy {
     this.maxHealth = health;
     this.color = color;
     this.sides = sides;
+    this.points = points;
     this.rotation = Math.random() * Math.PI * 2;
     this.rotationSpeed = (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.5);
     this.active = true;
@@ -422,10 +423,10 @@ class EnemySpawner {
     const roll = Math.random();
     const archetype =
       roll < 0.5
-        ? { radius: 14, speed: 95, health: 1, color: "#ff2a85", sides: 4 } // Scout
+        ? { radius: 14, speed: 95, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
         : roll < 0.85
-        ? { radius: 18, speed: 70, health: 2, color: "#f59e0b", sides: 6 } // Interceptor
-        : { radius: 24, speed: 48, health: 3, color: "#a855f7", sides: 8 }; // Heavy
+        ? { radius: 18, speed: 70, health: 2, color: "#f59e0b", sides: 6, points: 250 } // Interceptor
+        : { radius: 24, speed: 48, health: 3, color: "#a855f7", sides: 8, points: 500 }; // Heavy
 
     return new Enemy({
       x,
@@ -603,6 +604,7 @@ class Game {
     this.height = LOGICAL_HEIGHT;
 
     this.state = GameState.INIT;
+    this.score = 0;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height);
@@ -655,6 +657,10 @@ class Game {
       const showMenu = newState === GameState.MENU || newState === GameState.GAME_OVER;
       this.ui.menuOverlay.classList.toggle("hidden", !showMenu);
     }
+    if (this.ui.gameHud) {
+      const showHud = newState === GameState.PLAYING || newState === GameState.PAUSED;
+      this.ui.gameHud.classList.toggle("hidden", !showHud);
+    }
     if (this.ui.statusIndicator) {
       this.ui.statusIndicator.textContent =
         newState === GameState.PLAYING
@@ -663,11 +669,26 @@ class Game {
     }
   }
 
+  _updateScoreHUD() {
+    if (this.ui.scoreValue) {
+      this.ui.scoreValue.textContent = String(this.score).padStart(6, "0");
+    }
+  }
+
+  addScore(points) {
+    this.score += points;
+    this._updateScoreHUD();
+  }
+
   start() {
+    this.score = 0;
+    this._updateScoreHUD();
     this.setState(GameState.PLAYING);
   }
 
   restart() {
+    this.score = 0;
+    this._updateScoreHUD();
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height);
     this.entities = {
@@ -754,6 +775,7 @@ class Game {
 
           if (enemy.health <= 0) {
             enemy.active = false;
+            this.addScore(enemy.points);
             this._spawnExplosion(enemy.x, enemy.y, enemy.color, 18);
           } else {
             this._spawnExplosion(laser.x, laser.y, "#00f0ff", 6);
@@ -798,6 +820,8 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const game = new Game(canvas, {
     menuOverlay: document.getElementById("menu-overlay"),
+    gameHud: document.getElementById("game-hud"),
+    scoreValue: document.getElementById("score-value"),
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
     statusIndicator: document.getElementById("status-indicator"),

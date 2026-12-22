@@ -73,6 +73,53 @@ body {
   opacity: 0.55;
 }
 
+/* Game HUD */
+.game-hud {
+  position: absolute;
+  top: clamp(10px, 2vw, 18px);
+  left: clamp(10px, 2vw, 18px);
+  right: clamp(10px, 2vw, 18px);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.game-hud.hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hud-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 14px;
+  background: rgba(8, 14, 30, 0.72);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 6px;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.18);
+  backdrop-filter: blur(4px);
+}
+
+.hud-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.2em;
+  color: var(--neon-cyan);
+}
+
+.hud-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(1.1rem, 2.5vw, 1.45rem);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.65);
+}
+
 /* Main Menu Overlay */
 .menu-overlay {
   position: absolute;
