@@ -249,6 +249,133 @@ class LaserBeam {
   }
 }
 
+class Enemy {
+  constructor({ x, y, targetX, targetY, radius, speed, health, color, sides }) {
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+    this.speed = speed;
+    this.health = health;
+    this.maxHealth = health;
+    this.color = color;
+    this.sides = sides;
+    this.rotation = Math.random() * Math.PI * 2;
+    this.rotationSpeed = (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.5);
+    this.active = true;
+
+    const angle = Math.atan2(targetY - y, targetX - x);
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+  }
+
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.rotation += this.rotationSpeed * dt;
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rotation);
+
+    // Outer neon glow & polygon hull
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#0b132b";
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 2.5;
+
+    ctx.beginPath();
+    for (let i = 0; i < this.sides; i++) {
+      const a = (i / this.sides) * Math.PI * 2;
+      const px = Math.cos(a) * this.radius;
+      const py = Math.sin(a) * this.radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner glowing core
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Health indicator ring when damaged
+    if (this.health < this.maxHealth) {
+      const ratio = Math.max(0, this.health / this.maxHealth);
+      ctx.save();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+class EnemySpawner {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+    this.spawnInterval = 1.6;
+    this.timer = 0.6; // First enemy spawns shortly after start
+    this.maxEnemies = 14;
+  }
+
+  update(dt, enemies) {
+    this.timer -= dt;
+    if (this.timer <= 0 && enemies.length < this.maxEnemies) {
+      enemies.push(this._spawnEnemy());
+      this.timer = this.spawnInterval;
+    }
+  }
+
+  _spawnEnemy() {
+    const margin = 28;
+    const edge = Math.floor(Math.random() * 4); // 0: top, 1: right, 2: bottom, 3: left
+    let x = 0;
+    let y = 0;
+
+    if (edge === 0) {
+      x = Math.random() * this.width;
+      y = -margin;
+    } else if (edge === 1) {
+      x = this.width + margin;
+      y = Math.random() * this.height;
+    } else if (edge === 2) {
+      x = Math.random() * this.width;
+      y = this.height + margin;
+    } else {
+      x = -margin;
+      y = Math.random() * this.height;
+    }
+
+    const roll = Math.random();
+    const archetype =
+      roll < 0.5
+        ? { radius: 14, speed: 95, health: 1, color: "#ff2a85", sides: 4 } // Scout
+        : roll < 0.85
+        ? { radius: 18, speed: 70, health: 2, color: "#f59e0b", sides: 6 } // Interceptor
+        : { radius: 24, speed: 48, health: 3, color: "#a855f7", sides: 8 }; // Heavy
+
+    return new Enemy({
+      x,
+      y,
+      targetX: this.width / 2,
+      targetY: this.height / 2,
+      ...archetype,
+    });
+  }
+}
+
 class DefenseCannon {
   constructor(x, y) {
     this.x = x;
@@ -417,6 +544,7 @@ class Game {
     this.state = GameState.INIT;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
+    this.spawner = new EnemySpawner(this.width, this.height);
     this.ui = ui;
 
     // Entity collections prepared for upcoming mechanics
@@ -479,6 +607,7 @@ class Game {
 
   restart() {
     this.arena = new ArenaRenderer(this.width, this.height);
+    this.spawner = new EnemySpawner(this.width, this.height);
     this.entities = {
       cannon: new DefenseCannon(this.width / 2, this.height / 2),
       lasers: [],
@@ -509,6 +638,13 @@ class Game {
       if (this.input.isFiring && this.entities.cannon?.canFire()) {
         this.entities.lasers.push(this.entities.cannon.fire());
       }
+
+      this.spawner.update(dt, this.entities.enemies);
+
+      for (const enemy of this.entities.enemies) {
+        enemy.update(dt);
+      }
+      this.entities.enemies = this.entities.enemies.filter((enemy) => enemy.active);
     }
 
     this.entities.cannon?.update(dt);
