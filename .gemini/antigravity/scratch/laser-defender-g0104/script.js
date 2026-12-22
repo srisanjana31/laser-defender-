@@ -145,6 +145,7 @@ const GameState = Object.freeze({
   PAUSED: "PAUSED",
   LEVEL_COMPLETE: "LEVEL_COMPLETE",
   GAME_OVER: "GAME_OVER",
+  VICTORY: "VICTORY",
 });
 
 class InputHandler {
@@ -883,6 +884,23 @@ class Game {
     if (this.ui.continueBtn) {
       this.ui.continueBtn.addEventListener("click", () => this.nextLevel());
     }
+    if (this.ui.pauseBtn) {
+      this.ui.pauseBtn.addEventListener("click", () => this.togglePause());
+    }
+    if (this.ui.resumeBtn) {
+      this.ui.resumeBtn.addEventListener("click", () => this.resume());
+    }
+    if (this.ui.pauseRestartBtn) {
+      this.ui.pauseRestartBtn.addEventListener("click", () => this.restart());
+    }
+    if (this.ui.victoryRestartBtn) {
+      this.ui.victoryRestartBtn.addEventListener("click", () => this.restart());
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" || e.code === "KeyP") {
+        this.togglePause();
+      }
+    });
     if (this.ui.muteBtn) {
       this.ui.muteBtn.addEventListener("click", () => {
         const muted = this.sound.toggleMute();
@@ -915,6 +933,12 @@ class Game {
     }
     if (this.ui.levelCompleteOverlay) {
       this.ui.levelCompleteOverlay.classList.toggle("hidden", newState !== GameState.LEVEL_COMPLETE);
+    }
+    if (this.ui.pauseOverlay) {
+      this.ui.pauseOverlay.classList.toggle("hidden", newState !== GameState.PAUSED);
+    }
+    if (this.ui.victoryOverlay) {
+      this.ui.victoryOverlay.classList.toggle("hidden", newState !== GameState.VICTORY);
     }
     if (this.ui.gameHud) {
       const showHud = newState === GameState.PLAYING || newState === GameState.PAUSED;
@@ -998,7 +1022,48 @@ class Game {
     }
   }
 
+  pause() {
+    if (this.state !== GameState.PLAYING) return;
+    this.input.isFiring = false;
+    this.setState(GameState.PAUSED);
+  }
+
+  resume() {
+    if (this.state !== GameState.PAUSED) return;
+    this.lastTimestamp = performance.now();
+    this.setState(GameState.PLAYING);
+  }
+
+  togglePause() {
+    if (this.state === GameState.PLAYING) {
+      this.pause();
+    } else if (this.state === GameState.PAUSED) {
+      this.resume();
+    }
+  }
+
+  triggerVictory() {
+    this.hasTimer = false;
+    this._updateTimerHUD();
+    this.sound.playLevelComplete();
+    this.entities.lasers = [];
+    this.entities.enemies = [];
+    this.entities.obstacles = [];
+    this.input.isFiring = false;
+    if (this.ui.vicScoreValue) {
+      this.ui.vicScoreValue.textContent = String(this.score).padStart(6, "0");
+    }
+    if (this.ui.vicLivesValue) {
+      this.ui.vicLivesValue.textContent = `${this.lives} / ${this.maxLives}`;
+    }
+    this.setState(GameState.VICTORY);
+  }
+
   triggerLevelComplete() {
+    if (this.currentLevel >= 2) {
+      this.triggerVictory();
+      return;
+    }
     this.hasTimer = false;
     this._updateTimerHUD();
     this.sound.playLevelComplete();
@@ -1102,6 +1167,16 @@ class Game {
   }
 
   update(dt) {
+    if (this.state === GameState.MENU) {
+      this.arena.update(dt);
+      this.entities.cannon?.update(dt);
+      return;
+    }
+
+    if (this.state !== GameState.PLAYING) {
+      return;
+    }
+
     this.arena.update(dt);
 
     if (this.levelBannerTimer > 0) {
@@ -1111,41 +1186,39 @@ class Game {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
     }
 
-    if (this.state === GameState.PLAYING) {
-      if (this.hasTimer) {
-        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-        this._updateTimerHUD();
-        if (this.timeRemaining <= 0) {
-          this.triggerGameOver("TIME EXPIRED • SECTOR 02 LOST");
-          return;
-        }
+    if (this.hasTimer) {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      this._updateTimerHUD();
+      if (this.timeRemaining <= 0) {
+        this.triggerGameOver("TIME EXPIRED • SECTOR 02 LOST");
+        return;
       }
-
-      if (this.input.hasPointer) {
-        this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
-      }
-
-      if (this.input.isFiring && this.entities.cannon?.canFire()) {
-        this.entities.lasers.push(this.entities.cannon.fire());
-        this.sound.playLaser();
-      }
-
-      for (const obstacle of this.entities.obstacles) {
-        obstacle.update(dt);
-      }
-
-      this.spawner.update(dt, this.entities.enemies);
-
-      for (const enemy of this.entities.enemies) {
-        enemy.update(dt);
-      }
-
-      this._handleLaserObstacleCollisions();
-      this._handleLaserEnemyCollisions();
-      this._handleEnemyDefenseZoneCollisions();
-
-      this.entities.enemies = this.entities.enemies.filter((enemy) => enemy.active);
     }
+
+    if (this.input.hasPointer) {
+      this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
+    }
+
+    if (this.input.isFiring && this.entities.cannon?.canFire()) {
+      this.entities.lasers.push(this.entities.cannon.fire());
+      this.sound.playLaser();
+    }
+
+    for (const obstacle of this.entities.obstacles) {
+      obstacle.update(dt);
+    }
+
+    this.spawner.update(dt, this.entities.enemies);
+
+    for (const enemy of this.entities.enemies) {
+      enemy.update(dt);
+    }
+
+    this._handleLaserObstacleCollisions();
+    this._handleLaserEnemyCollisions();
+    this._handleEnemyDefenseZoneCollisions();
+
+    this.entities.enemies = this.entities.enemies.filter((enemy) => enemy.active);
 
     this.entities.cannon?.update(dt);
 
@@ -1316,6 +1389,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const game = new Game(canvas, {
     menuOverlay: document.getElementById("menu-overlay"),
     levelCompleteOverlay: document.getElementById("level-complete-overlay"),
+    pauseOverlay: document.getElementById("pause-overlay"),
+    victoryOverlay: document.getElementById("victory-overlay"),
     gameHud: document.getElementById("game-hud"),
     scoreValue: document.getElementById("score-value"),
     livesValue: document.getElementById("lives-value"),
@@ -1324,9 +1399,15 @@ window.addEventListener("DOMContentLoaded", () => {
     timerValue: document.getElementById("timer-value"),
     lcScoreValue: document.getElementById("lc-score-value"),
     lcLivesValue: document.getElementById("lc-lives-value"),
+    vicScoreValue: document.getElementById("vic-score-value"),
+    vicLivesValue: document.getElementById("vic-lives-value"),
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
     continueBtn: document.getElementById("btn-continue"),
+    pauseBtn: document.getElementById("btn-pause"),
+    resumeBtn: document.getElementById("btn-resume"),
+    pauseRestartBtn: document.getElementById("btn-pause-restart"),
+    victoryRestartBtn: document.getElementById("btn-victory-restart"),
     muteBtn: document.getElementById("btn-mute"),
     statusIndicator: document.getElementById("status-indicator"),
   });

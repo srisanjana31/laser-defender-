@@ -27,7 +27,10 @@
           <span class="hud-label">LIVES</span>
           <span id="lives-value" class="hud-value">3 / 3</span>
         </div>
-        <button id="btn-mute" class="hud-mute-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound">SFX: ON</button>
+        <div class="hud-actions">
+          <button id="btn-pause" class="hud-mute-btn" type="button" aria-label="Pause Game" title="Pause (P / Esc)">PAUSE</button>
+          <button id="btn-mute" class="hud-mute-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound">SFX: ON</button>
+        </div>
       </div>
 
       <section id="menu-overlay" class="menu-overlay" aria-label="Main Menu">
@@ -90,6 +93,62 @@
           <nav class="menu-controls" aria-label="Level Complete Controls">
             <button id="btn-continue" class="arcade-btn primary" type="button">
               <span class="btn-label">CONTINUE TO LEVEL 2</span>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <section id="pause-overlay" class="menu-overlay hidden" aria-label="Game Paused">
+        <div class="menu-card">
+          <div class="corner-accent top-left" aria-hidden="true"></div>
+          <div class="corner-accent top-right" aria-hidden="true"></div>
+          <div class="corner-accent bottom-left" aria-hidden="true"></div>
+          <div class="corner-accent bottom-right" aria-hidden="true"></div>
+
+          <div class="system-badge">SYSTEM SUSPENDED</div>
+          <header class="menu-header">
+            <h2 class="game-title level-complete-title">PAUSED</h2>
+            <p class="game-subtitle">DEFENSE GRID ON STANDBY</p>
+          </header>
+
+          <nav class="menu-controls" aria-label="Pause Controls">
+            <button id="btn-resume" class="arcade-btn primary" type="button">
+              <span class="btn-label">RESUME</span>
+            </button>
+            <button id="btn-pause-restart" class="arcade-btn secondary" type="button">
+              <span class="btn-label">RESTART</span>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <section id="victory-overlay" class="menu-overlay hidden" aria-label="Victory">
+        <div class="menu-card">
+          <div class="corner-accent top-left" aria-hidden="true"></div>
+          <div class="corner-accent top-right" aria-hidden="true"></div>
+          <div class="corner-accent bottom-left" aria-hidden="true"></div>
+          <div class="corner-accent bottom-right" aria-hidden="true"></div>
+
+          <div class="system-badge">ALL SECTORS SECURED</div>
+          <header class="menu-header">
+            <h2 class="game-title level-complete-title">VICTORY</h2>
+            <p class="game-subtitle">LASER DEFENSE COMPLETE</p>
+          </header>
+
+          <div class="level-stats">
+            <div class="stat-box">
+              <span class="stat-label">FINAL SCORE</span>
+              <span id="vic-score-value" class="stat-value">000000</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">LIVES LEFT</span>
+              <span id="vic-lives-value" class="stat-value">3 / 3</span>
+            </div>
+          </div>
+
+          <nav class="menu-controls" aria-label="Victory Controls">
+            <button id="btn-victory-restart" class="arcade-btn primary" type="button">
+              <span class="btn-label">PLAY AGAIN</span>
             </button>
           </nav>
         </div>

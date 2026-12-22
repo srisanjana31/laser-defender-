@@ -180,6 +180,12 @@ body {
   }
 }
 
+.hud-actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
 .hud-mute-btn {
   pointer-events: auto;
   padding: 6px 10px;
