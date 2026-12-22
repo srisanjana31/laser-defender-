@@ -24,6 +24,7 @@ const LEVELS = Object.freeze({
     maxEnemies: 12,
     speedScale: 1.0,
     targetKills: 18,
+    timeLimit: 45,
   },
 });
 
@@ -717,6 +718,8 @@ class Game {
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
     this.levelBannerTimer = 0;
+    this.hasTimer = false;
+    this.timeRemaining = 0;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
@@ -814,6 +817,22 @@ class Game {
     }
   }
 
+  _updateTimerHUD() {
+    const el = this.ui.timerValue;
+    if (!el) return;
+
+    if (!this.hasTimer) {
+      el.classList.add("hidden");
+      el.classList.remove("warning", "critical");
+      return;
+    }
+
+    el.classList.remove("hidden");
+    el.textContent = `${Math.max(0, this.timeRemaining).toFixed(1)}s`;
+    el.classList.toggle("critical", this.timeRemaining <= 5);
+    el.classList.toggle("warning", this.timeRemaining > 5 && this.timeRemaining <= 10);
+  }
+
   addScore(points) {
     this.score += points;
     this._updateScoreHUD();
@@ -828,14 +847,22 @@ class Game {
     }
   }
 
-  triggerGameOver() {
+  triggerGameOver(reason = null) {
+    this.hasTimer = false;
+    this._updateTimerHUD();
     this.entities.lasers = [];
     this.entities.enemies = [];
+    this.entities.obstacles = [];
     this.input.isFiring = false;
     this.setState(GameState.GAME_OVER);
+    if (reason && this.ui.statusIndicator) {
+      this.ui.statusIndicator.textContent = `${reason} • FINAL SCORE: ${String(this.score).padStart(6, "0")}`;
+    }
   }
 
   triggerLevelComplete() {
+    this.hasTimer = false;
+    this._updateTimerHUD();
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.obstacles = [];
@@ -856,6 +883,8 @@ class Game {
     this.levelKills = 0;
     this.levelTarget = config.targetKills;
     this.levelBannerTimer = 2.4;
+    this.hasTimer = Boolean(config.timeLimit);
+    this.timeRemaining = config.timeLimit || 0;
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.obstacles = [];
@@ -875,6 +904,7 @@ class Game {
     this._updateScoreHUD();
     this._updateLivesHUD();
     this._updateLevelHUD();
+    this._updateTimerHUD();
     this.setState(GameState.PLAYING);
   }
 
@@ -885,6 +915,8 @@ class Game {
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
     this.levelBannerTimer = 0;
+    this.hasTimer = false;
+    this.timeRemaining = 0;
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.particles = [];
@@ -892,6 +924,7 @@ class Game {
     this._updateScoreHUD();
     this._updateLivesHUD();
     this._updateLevelHUD();
+    this._updateTimerHUD();
     this.setState(GameState.PLAYING);
   }
 
@@ -902,6 +935,8 @@ class Game {
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
     this.levelBannerTimer = 0;
+    this.hasTimer = false;
+    this.timeRemaining = 0;
     this._updateScoreHUD();
     this._updateLivesHUD();
     this._updateLevelHUD();
@@ -935,6 +970,15 @@ class Game {
     }
 
     if (this.state === GameState.PLAYING) {
+      if (this.hasTimer) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        this._updateTimerHUD();
+        if (this.timeRemaining <= 0) {
+          this.triggerGameOver("TIME EXPIRED • SECTOR 02 LOST");
+          return;
+        }
+      }
+
       if (this.input.hasPointer) {
         this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
       }
@@ -1113,6 +1157,7 @@ window.addEventListener("DOMContentLoaded", () => {
     livesValue: document.getElementById("lives-value"),
     levelValue: document.getElementById("level-value"),
     objectiveValue: document.getElementById("objective-value"),
+    timerValue: document.getElementById("timer-value"),
     lcScoreValue: document.getElementById("lc-score-value"),
     lcLivesValue: document.getElementById("lc-lives-value"),
     startBtn: document.getElementById("btn-start"),
