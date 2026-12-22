@@ -193,6 +193,56 @@ class ArenaRenderer {
   }
 }
 
+class Particle {
+  constructor(x, y, color, speed, radius, life) {
+    const angle = Math.random() * Math.PI * 2;
+    this.x = x;
+    this.y = y;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.color = color;
+    this.radius = radius;
+    this.life = life;
+    this.maxLife = life;
+    this.active = true;
+  }
+
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vx *= Math.pow(0.15, dt);
+    this.vy *= Math.pow(0.15, dt);
+    this.life -= dt;
+    if (this.life <= 0) {
+      this.active = false;
+    }
+  }
+
+  render(ctx) {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius * alpha + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return (px - x1) ** 2 + (py - y1) ** 2;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  const projX = x1 + t * dx;
+  const projY = y1 + t * dy;
+  return (px - projX) ** 2 + (py - projY) ** 2;
+}
+
 class LaserBeam {
   constructor(x, y, angle) {
     this.x = x;
@@ -564,6 +614,7 @@ class Game {
       lasers: [],
       enemies: [],
       obstacles: [],
+      particles: [],
     };
 
     this.lastTimestamp = 0;
@@ -624,6 +675,7 @@ class Game {
       lasers: [],
       enemies: [],
       obstacles: [],
+      particles: [],
     };
     this.setState(GameState.MENU);
   }
@@ -655,6 +707,9 @@ class Game {
       for (const enemy of this.entities.enemies) {
         enemy.update(dt);
       }
+
+      this._handleLaserEnemyCollisions();
+
       this.entities.enemies = this.entities.enemies.filter((enemy) => enemy.active);
     }
 
@@ -664,6 +719,49 @@ class Game {
       laser.update(dt, this.width, this.height);
     }
     this.entities.lasers = this.entities.lasers.filter((laser) => laser.active);
+
+    for (const particle of this.entities.particles) {
+      particle.update(dt);
+    }
+    this.entities.particles = this.entities.particles.filter((p) => p.active);
+  }
+
+  _spawnExplosion(x, y, color, count = 16) {
+    for (let i = 0; i < count; i++) {
+      const speed = 60 + Math.random() * 190;
+      const radius = 1.5 + Math.random() * 2.5;
+      const life = 0.25 + Math.random() * 0.35;
+      this.entities.particles.push(new Particle(x, y, color, speed, radius, life));
+    }
+  }
+
+  _handleLaserEnemyCollisions() {
+    for (const laser of this.entities.lasers) {
+      if (!laser.active) continue;
+
+      const tailX = laser.x - Math.cos(laser.angle) * laser.length;
+      const tailY = laser.y - Math.sin(laser.angle) * laser.length;
+
+      for (const enemy of this.entities.enemies) {
+        if (!enemy.active) continue;
+
+        const hitRadius = enemy.radius + 3;
+        const distSq = pointToSegmentDistSq(enemy.x, enemy.y, tailX, tailY, laser.x, laser.y);
+
+        if (distSq <= hitRadius * hitRadius) {
+          laser.active = false;
+          enemy.health -= 1;
+
+          if (enemy.health <= 0) {
+            enemy.active = false;
+            this._spawnExplosion(enemy.x, enemy.y, enemy.color, 18);
+          } else {
+            this._spawnExplosion(laser.x, laser.y, "#00f0ff", 6);
+          }
+          break;
+        }
+      }
+    }
   }
 
   render(ctx) {
@@ -683,6 +781,9 @@ class Game {
     }
     for (const laser of this.entities.lasers) {
       laser.render?.(ctx);
+    }
+    for (const particle of this.entities.particles) {
+      particle.render?.(ctx);
     }
     this.entities.cannon?.render?.(ctx);
   }
