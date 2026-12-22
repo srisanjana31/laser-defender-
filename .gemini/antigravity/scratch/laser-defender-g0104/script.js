@@ -213,6 +213,69 @@ class ArenaRenderer {
   }
 }
 
+class ShiftingBarrier {
+  constructor({ centerX, centerY, orbitRadius, angle, angularSpeed, length, thickness = 10, phase = 0 }) {
+    this.centerX = centerX;
+    this.centerY = centerY;
+    this.baseOrbitRadius = orbitRadius;
+    this.orbitRadius = orbitRadius;
+    this.angle = angle;
+    this.angularSpeed = angularSpeed;
+    this.length = length;
+    this.thickness = thickness;
+    this.phase = phase;
+    this.time = 0;
+
+    this.x = centerX + Math.cos(angle) * orbitRadius;
+    this.y = centerY + Math.sin(angle) * orbitRadius;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.angle += this.angularSpeed * dt;
+    // Periodically shift radial distance smoothly for dynamic stage geometry
+    this.orbitRadius = this.baseOrbitRadius + Math.sin(this.time * 1.4 + this.phase) * 22;
+    this.x = this.centerX + Math.cos(this.angle) * this.orbitRadius;
+    this.y = this.centerY + Math.sin(this.angle) * this.orbitRadius;
+  }
+
+  getEndpoints() {
+    const tangent = this.angle + Math.PI / 2;
+    const half = this.length / 2;
+    const dx = Math.cos(tangent) * half;
+    const dy = Math.sin(tangent) * half;
+    return {
+      x1: this.x - dx,
+      y1: this.y - dy,
+      x2: this.x + dx,
+      y2: this.y + dy,
+    };
+  }
+
+  render(ctx) {
+    const tangent = this.angle + Math.PI / 2;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(tangent);
+
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-this.length / 2, -this.thickness / 2, this.length, this.thickness, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner energy core line
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillRect(-this.length / 2 + 6, -1.5, this.length - 12, 3);
+
+    ctx.restore();
+  }
+}
+
 class Particle {
   constructor(x, y, color, speed, radius, life) {
     const angle = Math.random() * Math.PI * 2;
@@ -775,6 +838,7 @@ class Game {
   triggerLevelComplete() {
     this.entities.lasers = [];
     this.entities.enemies = [];
+    this.entities.obstacles = [];
     this.input.isFiring = false;
     if (this.ui.lcScoreValue) {
       this.ui.lcScoreValue.textContent = String(this.score).padStart(6, "0");
@@ -794,7 +858,19 @@ class Game {
     this.levelBannerTimer = 2.4;
     this.entities.lasers = [];
     this.entities.enemies = [];
+    this.entities.obstacles = [];
     this.entities.particles = [];
+
+    if (this.currentLevel === 2) {
+      const cx = this.width / 2;
+      const cy = this.height / 2;
+      this.entities.obstacles = [
+        new ShiftingBarrier({ centerX: cx, centerY: cy, orbitRadius: 145, angle: 0, angularSpeed: 0.45, length: 68, phase: 0 }),
+        new ShiftingBarrier({ centerX: cx, centerY: cy, orbitRadius: 145, angle: (Math.PI * 2) / 3, angularSpeed: 0.45, length: 68, phase: 2.1 }),
+        new ShiftingBarrier({ centerX: cx, centerY: cy, orbitRadius: 145, angle: (Math.PI * 4) / 3, angularSpeed: 0.45, length: 68, phase: 4.2 }),
+      ];
+    }
+
     this.spawner.setLevel(config);
     this._updateScoreHUD();
     this._updateLivesHUD();
@@ -867,12 +943,17 @@ class Game {
         this.entities.lasers.push(this.entities.cannon.fire());
       }
 
+      for (const obstacle of this.entities.obstacles) {
+        obstacle.update(dt);
+      }
+
       this.spawner.update(dt, this.entities.enemies);
 
       for (const enemy of this.entities.enemies) {
         enemy.update(dt);
       }
 
+      this._handleLaserObstacleCollisions();
       this._handleLaserEnemyCollisions();
       this._handleEnemyDefenseZoneCollisions();
 
@@ -898,6 +979,26 @@ class Game {
       const radius = 1.5 + Math.random() * 2.5;
       const life = 0.25 + Math.random() * 0.35;
       this.entities.particles.push(new Particle(x, y, color, speed, radius, life));
+    }
+  }
+
+  _handleLaserObstacleCollisions() {
+    if (this.entities.obstacles.length === 0) return;
+
+    for (const laser of this.entities.lasers) {
+      if (!laser.active) continue;
+
+      for (const obstacle of this.entities.obstacles) {
+        const { x1, y1, x2, y2 } = obstacle.getEndpoints();
+        const hitRadius = obstacle.thickness / 2 + 3;
+        const distSq = pointToSegmentDistSq(laser.x, laser.y, x1, y1, x2, y2);
+
+        if (distSq <= hitRadius * hitRadius) {
+          laser.active = false;
+          this._spawnExplosion(laser.x, laser.y, "#38bdf8", 6);
+          break;
+        }
+      }
     }
   }
 
