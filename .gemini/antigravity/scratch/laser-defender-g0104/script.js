@@ -253,8 +253,13 @@ class Enemy {
   constructor({ x, y, targetX, targetY, radius, speed, health, color, sides }) {
     this.x = x;
     this.y = y;
+    this.targetX = targetX;
+    this.targetY = targetY;
     this.radius = radius;
-    this.speed = speed;
+    this.baseSpeed = speed * (0.88 + Math.random() * 0.24);
+    this.waveFreq = 1.5 + Math.random() * 2.0;
+    this.waveAmp = 0.12 + Math.random() * 0.1;
+    this.age = Math.random() * Math.PI * 2;
     this.health = health;
     this.maxHealth = health;
     this.color = color;
@@ -262,16 +267,22 @@ class Enemy {
     this.rotation = Math.random() * Math.PI * 2;
     this.rotationSpeed = (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.5);
     this.active = true;
-
-    const angle = Math.atan2(targetY - y, targetX - x);
-    this.vx = Math.cos(angle) * speed;
-    this.vy = Math.sin(angle) * speed;
   }
 
   update(dt) {
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
+    this.age += dt;
     this.rotation += this.rotationSpeed * dt;
+
+    const dx = this.targetX - this.x;
+    const dy = this.targetY - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 1) {
+      const currentSpeed = this.baseSpeed * (1 + Math.sin(this.age * this.waveFreq) * this.waveAmp);
+      const step = Math.min(currentSpeed * dt, dist);
+      this.x += (dx / dist) * step;
+      this.y += (dy / dist) * step;
+    }
   }
 
   render(ctx) {
