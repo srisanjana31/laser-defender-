@@ -25,6 +25,7 @@ class InputHandler {
     this.pointerX = logicalWidth / 2;
     this.pointerY = logicalHeight / 4;
     this.hasPointer = false;
+    this.isFiring = false;
     this._bindEvents();
   }
 
@@ -50,11 +51,25 @@ class InputHandler {
       this._updatePointer(e.clientX, e.clientY);
     });
 
+    this.canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 0) {
+        this._updatePointer(e.clientX, e.clientY);
+        this.isFiring = true;
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) {
+        this.isFiring = false;
+      }
+    });
+
     this.canvas.addEventListener(
       "touchstart",
       (e) => {
         if (e.touches.length > 0) {
           this._updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+          this.isFiring = true;
         }
       },
       { passive: true }
@@ -69,6 +84,12 @@ class InputHandler {
       },
       { passive: true }
     );
+
+    const stopTouchFire = () => {
+      this.isFiring = false;
+    };
+    this.canvas.addEventListener("touchend", stopTouchFire, { passive: true });
+    this.canvas.addEventListener("touchcancel", stopTouchFire, { passive: true });
   }
 
   isPressed(code) {
@@ -172,6 +193,62 @@ class ArenaRenderer {
   }
 }
 
+class LaserBeam {
+  constructor(x, y, angle) {
+    this.x = x;
+    this.y = y;
+    this.angle = angle;
+    this.speed = 760;
+    this.length = 28;
+    this.vx = Math.cos(angle) * this.speed;
+    this.vy = Math.sin(angle) * this.speed;
+    this.active = true;
+  }
+
+  update(dt, boundsWidth, boundsHeight) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    const margin = 40;
+    if (
+      this.x < -margin ||
+      this.x > boundsWidth + margin ||
+      this.y < -margin ||
+      this.y > boundsHeight + margin
+    ) {
+      this.active = false;
+    }
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Outer neon glow
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = "#00f0ff";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-this.length, 0);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+
+    // High-energy white-cyan core
+    ctx.shadowBlur = 4;
+    ctx.strokeStyle = "#e6ffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-this.length + 3, 0);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
 class DefenseCannon {
   constructor(x, y) {
     this.x = x;
@@ -182,6 +259,12 @@ class DefenseCannon {
     this.baseRadius = 26;
     this.barrelLength = 42;
     this.pulseTime = 0;
+
+    // Firing & animation state
+    this.fireCooldown = 0.22;
+    this.cooldownTimer = 0;
+    this.recoilOffset = 0;
+    this.muzzleFlashTimer = 0;
   }
 
   setAngle(angle) {
@@ -196,6 +279,18 @@ class DefenseCannon {
     this.targetAngle = Math.atan2(dy, dx);
   }
 
+  canFire() {
+    return this.cooldownTimer <= 0;
+  }
+
+  fire() {
+    this.cooldownTimer = this.fireCooldown;
+    this.recoilOffset = 6;
+    this.muzzleFlashTimer = 0.08;
+    const muzzle = this.getMuzzlePosition();
+    return new LaserBeam(muzzle.x, muzzle.y, this.angle);
+  }
+
   getMuzzlePosition() {
     return {
       x: this.x + Math.cos(this.angle) * this.barrelLength,
@@ -205,6 +300,9 @@ class DefenseCannon {
 
   update(dt) {
     this.pulseTime += dt;
+    if (this.cooldownTimer > 0) this.cooldownTimer = Math.max(0, this.cooldownTimer - dt);
+    if (this.muzzleFlashTimer > 0) this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
+    if (this.recoilOffset > 0) this.recoilOffset = Math.max(0, this.recoilOffset - 36 * dt);
 
     // Shortest-path angular interpolation to prevent 360-degree wrap glitches
     const diff = Math.atan2(
@@ -266,6 +364,7 @@ class DefenseCannon {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
+    ctx.translate(-this.recoilOffset, 0);
 
     // Metallic barrel housing
     const barrelGrad = ctx.createLinearGradient(0, -10, 0, 10);
@@ -292,6 +391,17 @@ class DefenseCannon {
     ctx.shadowColor = "#ff2a85";
     ctx.shadowBlur = 10;
     ctx.fillRect(this.barrelLength - 6, -5, 6, 10);
+
+    // Muzzle flash animation
+    if (this.muzzleFlashTimer > 0) {
+      const flashAlpha = this.muzzleFlashTimer / 0.08;
+      ctx.fillStyle = `rgba(230, 255, 255, ${flashAlpha})`;
+      ctx.shadowColor = "#00f0ff";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(this.barrelLength + 2, 0, 7 * flashAlpha + 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -391,11 +501,22 @@ class Game {
   update(dt) {
     this.arena.update(dt);
 
-    if (this.state === GameState.PLAYING && this.input.hasPointer) {
-      this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
+    if (this.state === GameState.PLAYING) {
+      if (this.input.hasPointer) {
+        this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
+      }
+
+      if (this.input.isFiring && this.entities.cannon?.canFire()) {
+        this.entities.lasers.push(this.entities.cannon.fire());
+      }
     }
 
     this.entities.cannon?.update(dt);
+
+    for (const laser of this.entities.lasers) {
+      laser.update(dt, this.width, this.height);
+    }
+    this.entities.lasers = this.entities.lasers.filter((laser) => laser.active);
   }
 
   render(ctx) {
