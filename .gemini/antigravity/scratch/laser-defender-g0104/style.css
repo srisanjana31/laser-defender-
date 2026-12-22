@@ -134,6 +134,19 @@ body {
   text-shadow: 0 0 10px rgba(255, 42, 133, 0.65);
 }
 
+.hud-level {
+  text-align: center;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.hud-objective {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(0.75rem, 1.8vw, 0.95rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e6f1ff;
+}
+
 /* Main Menu Overlay */
 .menu-overlay {
   position: absolute;

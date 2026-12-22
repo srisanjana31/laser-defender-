@@ -8,6 +8,17 @@
 const LOGICAL_WIDTH = 800;
 const LOGICAL_HEIGHT = 600;
 
+const LEVELS = Object.freeze({
+  1: {
+    level: 1,
+    label: "LEVEL 1",
+    spawnInterval: 2.0,
+    maxEnemies: 6,
+    speedScale: 0.72,
+    targetKills: 10,
+  },
+});
+
 const GameState = Object.freeze({
   INIT: "INIT",
   MENU: "MENU",
@@ -384,12 +395,18 @@ class Enemy {
 }
 
 class EnemySpawner {
-  constructor(width, height) {
+  constructor(width, height, levelConfig = LEVELS[1]) {
     this.width = width;
     this.height = height;
-    this.spawnInterval = 1.6;
-    this.timer = 0.6; // First enemy spawns shortly after start
-    this.maxEnemies = 14;
+    this.setLevel(levelConfig);
+  }
+
+  setLevel(levelConfig) {
+    this.levelConfig = levelConfig;
+    this.spawnInterval = levelConfig.spawnInterval;
+    this.maxEnemies = levelConfig.maxEnemies;
+    this.speedScale = levelConfig.speedScale;
+    this.timer = 0.8;
   }
 
   update(dt, enemies) {
@@ -422,11 +439,9 @@ class EnemySpawner {
 
     const roll = Math.random();
     const archetype =
-      roll < 0.5
-        ? { radius: 14, speed: 95, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
-        : roll < 0.85
-        ? { radius: 18, speed: 70, health: 2, color: "#f59e0b", sides: 6, points: 250 } // Interceptor
-        : { radius: 24, speed: 48, health: 3, color: "#a855f7", sides: 8, points: 500 }; // Heavy
+      roll < 0.75
+        ? { radius: 15, speed: 90 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
+        : { radius: 18, speed: 70 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 }; // Interceptor
 
     return new Enemy({
       x,
@@ -607,9 +622,12 @@ class Game {
     this.score = 0;
     this.maxLives = 3;
     this.lives = this.maxLives;
+    this.currentLevel = 1;
+    this.levelKills = 0;
+    this.levelTarget = LEVELS[1].targetKills;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
-    this.spawner = new EnemySpawner(this.width, this.height);
+    this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
     this.ui = ui;
 
     // Entity collections prepared for upcoming mechanics
@@ -686,6 +704,18 @@ class Game {
     }
   }
 
+  _updateLevelHUD() {
+    if (this.ui.levelValue) {
+      this.ui.levelValue.textContent = `LEVEL ${this.currentLevel}`;
+    }
+    if (this.ui.objectiveValue) {
+      this.ui.objectiveValue.textContent =
+        this.levelKills >= this.levelTarget
+          ? "SECTOR CLEAR • NEXT LEVEL UNLOCKED"
+          : `${this.levelKills} / ${this.levelTarget} TARGETS`;
+    }
+  }
+
   addScore(points) {
     this.score += points;
     this._updateScoreHUD();
@@ -710,22 +740,30 @@ class Game {
   start() {
     this.score = 0;
     this.lives = this.maxLives;
+    this.currentLevel = 1;
+    this.levelKills = 0;
+    this.levelTarget = LEVELS[1].targetKills;
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.particles = [];
-    this.spawner = new EnemySpawner(this.width, this.height);
+    this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
     this._updateScoreHUD();
     this._updateLivesHUD();
+    this._updateLevelHUD();
     this.setState(GameState.PLAYING);
   }
 
   restart() {
     this.score = 0;
     this.lives = this.maxLives;
+    this.currentLevel = 1;
+    this.levelKills = 0;
+    this.levelTarget = LEVELS[1].targetKills;
     this._updateScoreHUD();
     this._updateLivesHUD();
+    this._updateLevelHUD();
     this.arena = new ArenaRenderer(this.width, this.height);
-    this.spawner = new EnemySpawner(this.width, this.height);
+    this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
     this.entities = {
       cannon: new DefenseCannon(this.width / 2, this.height / 2),
       lasers: [],
@@ -832,6 +870,8 @@ class Game {
           if (enemy.health <= 0) {
             enemy.active = false;
             this.addScore(enemy.points);
+            this.levelKills += 1;
+            this._updateLevelHUD();
             this._spawnExplosion(enemy.x, enemy.y, enemy.color, 18);
           } else {
             this._spawnExplosion(laser.x, laser.y, "#00f0ff", 6);
@@ -879,6 +919,8 @@ window.addEventListener("DOMContentLoaded", () => {
     gameHud: document.getElementById("game-hud"),
     scoreValue: document.getElementById("score-value"),
     livesValue: document.getElementById("lives-value"),
+    levelValue: document.getElementById("level-value"),
+    objectiveValue: document.getElementById("objective-value"),
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
     statusIndicator: document.getElementById("status-indicator"),
