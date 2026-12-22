@@ -20,10 +20,10 @@ const LEVELS = Object.freeze({
   2: {
     level: 2,
     label: "LEVEL 2",
-    spawnInterval: 1.45,
-    maxEnemies: 10,
-    speedScale: 0.92,
-    targetKills: 15,
+    spawnInterval: 1.15,
+    maxEnemies: 12,
+    speedScale: 1.0,
+    targetKills: 18,
   },
 });
 
@@ -422,11 +422,17 @@ class EnemySpawner {
     this.timer -= dt;
     if (this.timer <= 0 && enemies.length < this.maxEnemies) {
       enemies.push(this._spawnEnemy());
+
+      // Level 2+: occasional paired flanker for demanding multi-angle defense
+      if (this.levelConfig.level >= 2 && enemies.length < this.maxEnemies && Math.random() < 0.3) {
+        enemies.push(this._spawnEnemy(true));
+      }
+
       this.timer = this.spawnInterval;
     }
   }
 
-  _spawnEnemy() {
+  _spawnEnemy(forceScout = false) {
     const margin = 28;
     const edge = Math.floor(Math.random() * 4); // 0: top, 1: right, 2: bottom, 3: left
     let x = 0;
@@ -447,10 +453,23 @@ class EnemySpawner {
     }
 
     const roll = Math.random();
-    const archetype =
-      roll < 0.75
-        ? { radius: 15, speed: 90 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
-        : { radius: 18, speed: 70 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 }; // Interceptor
+    let archetype;
+
+    if (forceScout) {
+      archetype = { radius: 14, speed: 105 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 };
+    } else if (this.levelConfig.level >= 2) {
+      archetype =
+        roll < 0.4
+          ? { radius: 14, speed: 105 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Fast Scout
+          : roll < 0.78
+          ? { radius: 18, speed: 78 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 } // Interceptor
+          : { radius: 24, speed: 56 * this.speedScale, health: 3, color: "#a855f7", sides: 8, points: 500 }; // Heavy Cruiser
+    } else {
+      archetype =
+        roll < 0.75
+          ? { radius: 15, speed: 90 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
+          : { radius: 18, speed: 70 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 }; // Interceptor
+    }
 
     return new Enemy({
       x,
@@ -634,6 +653,7 @@ class Game {
     this.currentLevel = 1;
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
+    this.levelBannerTimer = 0;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
@@ -771,6 +791,7 @@ class Game {
     this.currentLevel = config.level;
     this.levelKills = 0;
     this.levelTarget = config.targetKills;
+    this.levelBannerTimer = 2.4;
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.particles = [];
@@ -787,6 +808,7 @@ class Game {
     this.currentLevel = 1;
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
+    this.levelBannerTimer = 0;
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.particles = [];
@@ -803,6 +825,7 @@ class Game {
     this.currentLevel = 1;
     this.levelKills = 0;
     this.levelTarget = LEVELS[1].targetKills;
+    this.levelBannerTimer = 0;
     this._updateScoreHUD();
     this._updateLivesHUD();
     this._updateLevelHUD();
@@ -830,6 +853,10 @@ class Game {
 
   update(dt) {
     this.arena.update(dt);
+
+    if (this.levelBannerTimer > 0) {
+      this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
+    }
 
     if (this.state === GameState.PLAYING) {
       if (this.input.hasPointer) {
@@ -953,6 +980,20 @@ class Game {
       particle.render?.(ctx);
     }
     this.entities.cannon?.render?.(ctx);
+
+    if (this.levelBannerTimer > 0 && this.state === GameState.PLAYING) {
+      const alpha = Math.min(1, this.levelBannerTimer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "bold 24px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#00f0ff";
+      ctx.shadowColor = "#00f0ff";
+      ctx.shadowBlur = 14;
+      ctx.fillText(`LEVEL ${this.currentLevel} // HOSTILE SURGE`, this.width / 2, 92);
+      ctx.restore();
+    }
   }
 }
 
