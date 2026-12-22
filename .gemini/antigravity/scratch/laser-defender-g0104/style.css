@@ -274,11 +274,6 @@ body {
 }
 
 @media (max-width: 520px) {
-  .viewport-frame {
-    aspect-ratio: auto;
-    height: 100%;
-  }
-
   .menu-card {
     padding: 22px 16px;
   }
