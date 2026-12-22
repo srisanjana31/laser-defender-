@@ -17,6 +17,14 @@ const LEVELS = Object.freeze({
     speedScale: 0.72,
     targetKills: 10,
   },
+  2: {
+    level: 2,
+    label: "LEVEL 2",
+    spawnInterval: 1.45,
+    maxEnemies: 10,
+    speedScale: 0.92,
+    targetKills: 15,
+  },
 });
 
 const GameState = Object.freeze({
@@ -24,6 +32,7 @@ const GameState = Object.freeze({
   MENU: "MENU",
   PLAYING: "PLAYING",
   PAUSED: "PAUSED",
+  LEVEL_COMPLETE: "LEVEL_COMPLETE",
   GAME_OVER: "GAME_OVER",
 });
 
@@ -654,6 +663,9 @@ class Game {
     if (this.ui.restartBtn) {
       this.ui.restartBtn.addEventListener("click", () => this.restart());
     }
+    if (this.ui.continueBtn) {
+      this.ui.continueBtn.addEventListener("click", () => this.nextLevel());
+    }
     window.addEventListener("resize", this._handleResize);
   }
 
@@ -676,6 +688,9 @@ class Game {
     if (this.ui.menuOverlay) {
       const showMenu = newState === GameState.MENU || newState === GameState.GAME_OVER;
       this.ui.menuOverlay.classList.toggle("hidden", !showMenu);
+    }
+    if (this.ui.levelCompleteOverlay) {
+      this.ui.levelCompleteOverlay.classList.toggle("hidden", newState !== GameState.LEVEL_COMPLETE);
     }
     if (this.ui.gameHud) {
       const showHud = newState === GameState.PLAYING || newState === GameState.PAUSED;
@@ -735,6 +750,35 @@ class Game {
     this.entities.enemies = [];
     this.input.isFiring = false;
     this.setState(GameState.GAME_OVER);
+  }
+
+  triggerLevelComplete() {
+    this.entities.lasers = [];
+    this.entities.enemies = [];
+    this.input.isFiring = false;
+    if (this.ui.lcScoreValue) {
+      this.ui.lcScoreValue.textContent = String(this.score).padStart(6, "0");
+    }
+    if (this.ui.lcLivesValue) {
+      this.ui.lcLivesValue.textContent = `${this.lives} / ${this.maxLives}`;
+    }
+    this.setState(GameState.LEVEL_COMPLETE);
+  }
+
+  nextLevel() {
+    const nextNum = this.currentLevel + 1;
+    const config = LEVELS[nextNum] || LEVELS[2];
+    this.currentLevel = config.level;
+    this.levelKills = 0;
+    this.levelTarget = config.targetKills;
+    this.entities.lasers = [];
+    this.entities.enemies = [];
+    this.entities.particles = [];
+    this.spawner.setLevel(config);
+    this._updateScoreHUD();
+    this._updateLivesHUD();
+    this._updateLevelHUD();
+    this.setState(GameState.PLAYING);
   }
 
   start() {
@@ -873,6 +917,11 @@ class Game {
             this.levelKills += 1;
             this._updateLevelHUD();
             this._spawnExplosion(enemy.x, enemy.y, enemy.color, 18);
+
+            if (this.levelKills >= this.levelTarget) {
+              this.triggerLevelComplete();
+              return;
+            }
           } else {
             this._spawnExplosion(laser.x, laser.y, "#00f0ff", 6);
           }
@@ -916,13 +965,17 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const game = new Game(canvas, {
     menuOverlay: document.getElementById("menu-overlay"),
+    levelCompleteOverlay: document.getElementById("level-complete-overlay"),
     gameHud: document.getElementById("game-hud"),
     scoreValue: document.getElementById("score-value"),
     livesValue: document.getElementById("lives-value"),
     levelValue: document.getElementById("level-value"),
     objectiveValue: document.getElementById("objective-value"),
+    lcScoreValue: document.getElementById("lc-score-value"),
+    lcLivesValue: document.getElementById("lc-lives-value"),
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
+    continueBtn: document.getElementById("btn-continue"),
     statusIndicator: document.getElementById("status-indicator"),
   });
 

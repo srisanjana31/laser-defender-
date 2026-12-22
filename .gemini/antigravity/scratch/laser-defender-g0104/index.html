@@ -59,6 +59,39 @@
           </footer>
         </div>
       </section>
+
+      <section id="level-complete-overlay" class="menu-overlay hidden" aria-label="Level Completed">
+        <div class="menu-card">
+          <div class="corner-accent top-left" aria-hidden="true"></div>
+          <div class="corner-accent top-right" aria-hidden="true"></div>
+          <div class="corner-accent bottom-left" aria-hidden="true"></div>
+          <div class="corner-accent bottom-right" aria-hidden="true"></div>
+
+          <div class="system-badge">OBJECTIVE ACHIEVED</div>
+
+          <header class="menu-header">
+            <h2 class="game-title level-complete-title">LEVEL 1 COMPLETED</h2>
+            <p class="game-subtitle">NEXT SECTOR UNLOCKED</p>
+          </header>
+
+          <div class="level-stats">
+            <div class="stat-box">
+              <span class="stat-label">SCORE</span>
+              <span id="lc-score-value" class="stat-value">000000</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">LIVES</span>
+              <span id="lc-lives-value" class="stat-value">3 / 3</span>
+            </div>
+          </div>
+
+          <nav class="menu-controls" aria-label="Level Complete Controls">
+            <button id="btn-continue" class="arcade-btn primary" type="button">
+              <span class="btn-label">CONTINUE TO LEVEL 2</span>
+            </button>
+          </nav>
+        </div>
+      </section>
     </div>
   </main>
 </body>
