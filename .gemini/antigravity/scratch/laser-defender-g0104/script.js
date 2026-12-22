@@ -133,6 +133,113 @@ class ArenaRenderer {
   }
 }
 
+class DefenseCannon {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.angle = -Math.PI / 2; // Pointing upward by default
+    this.baseRadius = 26;
+    this.barrelLength = 42;
+    this.pulseTime = 0;
+  }
+
+  setAngle(angle) {
+    this.angle = angle;
+  }
+
+  getMuzzlePosition() {
+    return {
+      x: this.x + Math.cos(this.angle) * this.barrelLength,
+      y: this.y + Math.sin(this.angle) * this.barrelLength,
+    };
+  }
+
+  update(dt) {
+    this.pulseTime += dt;
+  }
+
+  render(ctx) {
+    this.renderBody(ctx);
+    this.renderBarrel(ctx);
+  }
+
+  renderBody(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Outer neon aura
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 14;
+
+    // Metallic octagonal/circular base plate
+    const baseGrad = ctx.createRadialGradient(-6, -6, 4, 0, 0, this.baseRadius);
+    baseGrad.addColorStop(0, "#3b4c6b");
+    baseGrad.addColorStop(0.55, "#1b2438");
+    baseGrad.addColorStop(1, "#0d1322");
+
+    ctx.fillStyle = baseGrad;
+    ctx.strokeStyle = "#00f0ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.baseRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner armored ring
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.baseRadius - 7, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glowing energy core
+    const corePulse = 0.7 + Math.sin(this.pulseTime * 4) * 0.25;
+    ctx.fillStyle = `rgba(0, 240, 255, ${corePulse})`;
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  renderBarrel(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Metallic barrel housing
+    const barrelGrad = ctx.createLinearGradient(0, -10, 0, 10);
+    barrelGrad.addColorStop(0, "#1e293b");
+    barrelGrad.addColorStop(0.5, "#475569");
+    barrelGrad.addColorStop(1, "#0f172a");
+
+    ctx.fillStyle = barrelGrad;
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(6, -8, this.barrelLength - 10, 16, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Neon energy conduit along barrel
+    ctx.fillStyle = "#00f0ff";
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 8;
+    ctx.fillRect(10, -2, this.barrelLength - 18, 4);
+
+    // Muzzle emitter tip
+    ctx.fillStyle = "#ff2a85";
+    ctx.shadowColor = "#ff2a85";
+    ctx.shadowBlur = 10;
+    ctx.fillRect(this.barrelLength - 6, -5, 6, 10);
+
+    ctx.restore();
+  }
+}
+
 class Game {
   constructor(canvas, ui = {}) {
     this.canvas = canvas;
@@ -147,7 +254,7 @@ class Game {
 
     // Entity collections prepared for upcoming mechanics
     this.entities = {
-      cannon: null,
+      cannon: new DefenseCannon(this.width / 2, this.height / 2),
       lasers: [],
       enemies: [],
       obstacles: [],
@@ -205,7 +312,12 @@ class Game {
 
   restart() {
     this.arena = new ArenaRenderer(this.width, this.height);
-    this.entities = { cannon: null, lasers: [], enemies: [], obstacles: [] };
+    this.entities = {
+      cannon: new DefenseCannon(this.width / 2, this.height / 2),
+      lasers: [],
+      enemies: [],
+      obstacles: [],
+    };
     this.setState(GameState.MENU);
   }
 
@@ -221,6 +333,7 @@ class Game {
 
   update(dt) {
     this.arena.update(dt);
+    this.entities.cannon?.update(dt);
   }
 
   render(ctx) {
