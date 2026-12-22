@@ -17,9 +17,24 @@ const GameState = Object.freeze({
 });
 
 class InputHandler {
-  constructor() {
+  constructor(canvas, logicalWidth, logicalHeight) {
+    this.canvas = canvas;
+    this.logicalWidth = logicalWidth;
+    this.logicalHeight = logicalHeight;
     this.keys = new Set();
+    this.pointerX = logicalWidth / 2;
+    this.pointerY = logicalHeight / 4;
+    this.hasPointer = false;
     this._bindEvents();
+  }
+
+  _updatePointer(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    this.pointerX = ((clientX - rect.left) / rect.width) * this.logicalWidth;
+    this.pointerY = ((clientY - rect.top) / rect.height) * this.logicalHeight;
+    this.hasPointer = true;
   }
 
   _bindEvents() {
@@ -30,6 +45,30 @@ class InputHandler {
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
     });
+
+    this.canvas.addEventListener("mousemove", (e) => {
+      this._updatePointer(e.clientX, e.clientY);
+    });
+
+    this.canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length > 0) {
+          this._updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
+
+    this.canvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (e.touches.length > 0) {
+          this._updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
   }
 
   isPressed(code) {
@@ -138,6 +177,8 @@ class DefenseCannon {
     this.x = x;
     this.y = y;
     this.angle = -Math.PI / 2; // Pointing upward by default
+    this.targetAngle = this.angle;
+    this.rotationSpeed = 16; // Smooth angular tracking speed (rad/s factor)
     this.baseRadius = 26;
     this.barrelLength = 42;
     this.pulseTime = 0;
@@ -145,6 +186,14 @@ class DefenseCannon {
 
   setAngle(angle) {
     this.angle = angle;
+    this.targetAngle = angle;
+  }
+
+  aimAt(targetX, targetY) {
+    const dx = targetX - this.x;
+    const dy = targetY - this.y;
+    if (dx === 0 && dy === 0) return;
+    this.targetAngle = Math.atan2(dy, dx);
   }
 
   getMuzzlePosition() {
@@ -156,6 +205,14 @@ class DefenseCannon {
 
   update(dt) {
     this.pulseTime += dt;
+
+    // Shortest-path angular interpolation to prevent 360-degree wrap glitches
+    const diff = Math.atan2(
+      Math.sin(this.targetAngle - this.angle),
+      Math.cos(this.targetAngle - this.angle)
+    );
+    const step = 1 - Math.exp(-this.rotationSpeed * dt);
+    this.angle += diff * step;
   }
 
   render(ctx) {
@@ -248,7 +305,7 @@ class Game {
     this.height = LOGICAL_HEIGHT;
 
     this.state = GameState.INIT;
-    this.input = new InputHandler();
+    this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.ui = ui;
 
@@ -333,6 +390,11 @@ class Game {
 
   update(dt) {
     this.arena.update(dt);
+
+    if (this.state === GameState.PLAYING && this.input.hasPointer) {
+      this.entities.cannon?.aimAt(this.input.pointerX, this.input.pointerY);
+    }
+
     this.entities.cannon?.update(dt);
   }
 
