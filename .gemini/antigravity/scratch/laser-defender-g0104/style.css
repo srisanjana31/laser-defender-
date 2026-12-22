@@ -180,6 +180,33 @@ body {
   }
 }
 
+.hud-mute-btn {
+  pointer-events: auto;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  background: rgba(8, 14, 30, 0.78);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-mute-btn:hover,
+.hud-mute-btn:focus-visible {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: var(--neon-cyan);
+  outline: none;
+}
+
+.hud-mute-btn.muted {
+  color: var(--text-muted);
+  border-color: rgba(138, 162, 200, 0.35);
+}
+
 /* Main Menu Overlay */
 .menu-overlay {
   position: absolute;

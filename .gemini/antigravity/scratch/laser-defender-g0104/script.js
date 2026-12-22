@@ -7,6 +7,116 @@
 
 const LOGICAL_WIDTH = 800;
 const LOGICAL_HEIGHT = 600;
+const MAX_PARTICLES = 140;
+
+class SoundManager {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+  }
+
+  _ensureContext() {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
+  }
+
+  playLaser() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(780, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.11);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  playHit() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.07);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  playExplosion(heavy = false) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const duration = heavy ? 0.28 : 0.18;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(heavy ? 150 : 220, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + duration);
+    gain.gain.setValueAtTime(heavy ? 0.14 : 0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.01);
+  }
+
+  playDamage() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.linearRampToValueAtTime(75, now + 0.25);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.27);
+  }
+
+  playLevelComplete() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((freq, i) => {
+      const start = ctx.currentTime + i * 0.08;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.1, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.19);
+    });
+  }
+}
 
 const LEVELS = Object.freeze({
   1: {
@@ -738,6 +848,9 @@ class Game {
     this.levelBannerTimer = 0;
     this.hasTimer = false;
     this.timeRemaining = 0;
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+    this.sound = new SoundManager();
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height, LEVELS[1]);
@@ -769,6 +882,13 @@ class Game {
     }
     if (this.ui.continueBtn) {
       this.ui.continueBtn.addEventListener("click", () => this.nextLevel());
+    }
+    if (this.ui.muteBtn) {
+      this.ui.muteBtn.addEventListener("click", () => {
+        const muted = this.sound.toggleMute();
+        this.ui.muteBtn.textContent = muted ? "SFX: OFF" : "SFX: ON";
+        this.ui.muteBtn.classList.toggle("muted", muted);
+      });
     }
     window.addEventListener("resize", this._handleResize);
   }
@@ -881,6 +1001,7 @@ class Game {
   triggerLevelComplete() {
     this.hasTimer = false;
     this._updateTimerHUD();
+    this.sound.playLevelComplete();
     this.entities.lasers = [];
     this.entities.enemies = [];
     this.entities.obstacles = [];
@@ -986,6 +1107,9 @@ class Game {
     if (this.levelBannerTimer > 0) {
       this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
     }
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+    }
 
     if (this.state === GameState.PLAYING) {
       if (this.hasTimer) {
@@ -1003,6 +1127,7 @@ class Game {
 
       if (this.input.isFiring && this.entities.cannon?.canFire()) {
         this.entities.lasers.push(this.entities.cannon.fire());
+        this.sound.playLaser();
       }
 
       for (const obstacle of this.entities.obstacles) {
@@ -1035,8 +1160,15 @@ class Game {
     this.entities.particles = this.entities.particles.filter((p) => p.active);
   }
 
+  _triggerShake(intensity = 4, duration = 0.12) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeTime = Math.max(this.shakeTime, duration);
+  }
+
   _spawnExplosion(x, y, color, count = 16) {
-    for (let i = 0; i < count; i++) {
+    const available = MAX_PARTICLES - this.entities.particles.length;
+    const spawnCount = Math.min(count, Math.max(0, available));
+    for (let i = 0; i < spawnCount; i++) {
       const speed = 60 + Math.random() * 190;
       const radius = 1.5 + Math.random() * 2.5;
       const life = 0.25 + Math.random() * 0.35;
@@ -1057,6 +1189,7 @@ class Game {
 
         if (distSq <= hitRadius * hitRadius) {
           laser.active = false;
+          this.sound.playHit();
           this._spawnExplosion(laser.x, laser.y, "#38bdf8", 6);
           break;
         }
@@ -1077,6 +1210,8 @@ class Game {
 
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         enemy.active = false;
+        this.sound.playDamage();
+        this._triggerShake(7, 0.2);
         this._spawnExplosion(enemy.x, enemy.y, "#ff2a85", 14);
         this.loseLife();
         if (this.state !== GameState.PLAYING) break;
@@ -1106,6 +1241,8 @@ class Game {
             this.addScore(enemy.points);
             this.levelKills += 1;
             this._updateLevelHUD();
+            this.sound.playExplosion(enemy.enemyType === "armoured");
+            this._triggerShake(enemy.enemyType === "armoured" ? 5 : 2.5, 0.1);
             this._spawnExplosion(enemy.x, enemy.y, enemy.color, 18);
 
             if (this.levelKills >= this.levelTarget) {
@@ -1113,6 +1250,7 @@ class Game {
               return;
             }
           } else {
+            this.sound.playHit();
             this._spawnExplosion(laser.x, laser.y, "#00f0ff", 6);
           }
           break;
@@ -1123,6 +1261,12 @@ class Game {
 
   render(ctx) {
     ctx.clearRect(0, 0, this.width, this.height);
+
+    ctx.save();
+    if (this.shakeTime > 0) {
+      const mag = this.shakeIntensity * (this.shakeTime / 0.2);
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
 
     // 1. Arena background, grid, and glowing boundaries
     this.arena.renderBackground(ctx);
@@ -1157,6 +1301,8 @@ class Game {
       ctx.fillText(`LEVEL ${this.currentLevel} // HOSTILE SURGE`, this.width / 2, 92);
       ctx.restore();
     }
+
+    ctx.restore();
   }
 }
 
@@ -1181,6 +1327,7 @@ window.addEventListener("DOMContentLoaded", () => {
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
     continueBtn: document.getElementById("btn-continue"),
+    muteBtn: document.getElementById("btn-mute"),
     statusIndicator: document.getElementById("status-indicator"),
   });
 
