@@ -120,6 +120,20 @@ body {
   text-shadow: 0 0 10px rgba(0, 240, 255, 0.65);
 }
 
+.hud-lives {
+  border-color: rgba(255, 42, 133, 0.45);
+  box-shadow: 0 0 16px rgba(255, 42, 133, 0.18);
+  text-align: right;
+}
+
+.hud-lives .hud-label {
+  color: var(--neon-magenta);
+}
+
+.hud-lives .hud-value {
+  text-shadow: 0 0 10px rgba(255, 42, 133, 0.65);
+}
+
 /* Main Menu Overlay */
 .menu-overlay {
   position: absolute;

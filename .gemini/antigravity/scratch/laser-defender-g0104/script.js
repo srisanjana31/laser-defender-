@@ -605,6 +605,8 @@ class Game {
 
     this.state = GameState.INIT;
     this.score = 0;
+    this.maxLives = 3;
+    this.lives = this.maxLives;
     this.input = new InputHandler(this.canvas, this.width, this.height);
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height);
@@ -662,10 +664,13 @@ class Game {
       this.ui.gameHud.classList.toggle("hidden", !showHud);
     }
     if (this.ui.statusIndicator) {
-      this.ui.statusIndicator.textContent =
-        newState === GameState.PLAYING
-          ? "ACTIVE • DEFENSE SYSTEM ENGAGED"
-          : "STANDBY • READY FOR DEPLOYMENT";
+      if (newState === GameState.GAME_OVER) {
+        this.ui.statusIndicator.textContent = `GAME OVER • FINAL SCORE: ${String(this.score).padStart(6, "0")}`;
+      } else if (newState === GameState.PLAYING) {
+        this.ui.statusIndicator.textContent = "ACTIVE • DEFENSE SYSTEM ENGAGED";
+      } else {
+        this.ui.statusIndicator.textContent = "STANDBY • READY FOR DEPLOYMENT";
+      }
     }
   }
 
@@ -675,20 +680,50 @@ class Game {
     }
   }
 
+  _updateLivesHUD() {
+    if (this.ui.livesValue) {
+      this.ui.livesValue.textContent = `${this.lives} / ${this.maxLives}`;
+    }
+  }
+
   addScore(points) {
     this.score += points;
     this._updateScoreHUD();
   }
 
+  loseLife() {
+    if (this.state !== GameState.PLAYING || this.lives <= 0) return;
+    this.lives = Math.max(0, this.lives - 1);
+    this._updateLivesHUD();
+    if (this.lives <= 0) {
+      this.triggerGameOver();
+    }
+  }
+
+  triggerGameOver() {
+    this.entities.lasers = [];
+    this.entities.enemies = [];
+    this.input.isFiring = false;
+    this.setState(GameState.GAME_OVER);
+  }
+
   start() {
     this.score = 0;
+    this.lives = this.maxLives;
+    this.entities.lasers = [];
+    this.entities.enemies = [];
+    this.entities.particles = [];
+    this.spawner = new EnemySpawner(this.width, this.height);
     this._updateScoreHUD();
+    this._updateLivesHUD();
     this.setState(GameState.PLAYING);
   }
 
   restart() {
     this.score = 0;
+    this.lives = this.maxLives;
     this._updateScoreHUD();
+    this._updateLivesHUD();
     this.arena = new ArenaRenderer(this.width, this.height);
     this.spawner = new EnemySpawner(this.width, this.height);
     this.entities = {
@@ -730,6 +765,7 @@ class Game {
       }
 
       this._handleLaserEnemyCollisions();
+      this._handleEnemyDefenseZoneCollisions();
 
       this.entities.enemies = this.entities.enemies.filter((enemy) => enemy.active);
     }
@@ -753,6 +789,26 @@ class Game {
       const radius = 1.5 + Math.random() * 2.5;
       const life = 0.25 + Math.random() * 0.35;
       this.entities.particles.push(new Particle(x, y, color, speed, radius, life));
+    }
+  }
+
+  _handleEnemyDefenseZoneCollisions() {
+    const cannon = this.entities.cannon;
+    if (!cannon) return;
+
+    for (const enemy of this.entities.enemies) {
+      if (!enemy.active) continue;
+
+      const dx = enemy.x - cannon.x;
+      const dy = enemy.y - cannon.y;
+      const hitDist = cannon.baseRadius + enemy.radius;
+
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        enemy.active = false;
+        this._spawnExplosion(enemy.x, enemy.y, "#ff2a85", 14);
+        this.loseLife();
+        if (this.state !== GameState.PLAYING) break;
+      }
     }
   }
 
@@ -822,6 +878,7 @@ window.addEventListener("DOMContentLoaded", () => {
     menuOverlay: document.getElementById("menu-overlay"),
     gameHud: document.getElementById("game-hud"),
     scoreValue: document.getElementById("score-value"),
+    livesValue: document.getElementById("lives-value"),
     startBtn: document.getElementById("btn-start"),
     restartBtn: document.getElementById("btn-restart"),
     statusIndicator: document.getElementById("status-indicator"),
