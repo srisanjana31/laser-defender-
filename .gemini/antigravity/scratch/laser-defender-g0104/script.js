@@ -384,15 +384,16 @@ class LaserBeam {
 }
 
 class Enemy {
-  constructor({ x, y, targetX, targetY, radius, speed, health, color, sides, points = 100 }) {
+  constructor({ x, y, targetX, targetY, radius, speed, health, color, sides, points = 100, enemyType = "normal" }) {
     this.x = x;
     this.y = y;
     this.targetX = targetX;
     this.targetY = targetY;
     this.radius = radius;
-    this.baseSpeed = speed * (0.88 + Math.random() * 0.24);
-    this.waveFreq = 1.5 + Math.random() * 2.0;
-    this.waveAmp = 0.12 + Math.random() * 0.1;
+    this.enemyType = enemyType;
+    this.baseSpeed = speed * (0.9 + Math.random() * 0.2);
+    this.waveFreq = enemyType === "fast" ? 3.2 : enemyType === "armoured" ? 1.0 : 1.8;
+    this.waveAmp = enemyType === "fast" ? 0.22 : enemyType === "armoured" ? 0.06 : 0.12;
     this.age = Math.random() * Math.PI * 2;
     this.health = health;
     this.maxHealth = health;
@@ -400,7 +401,12 @@ class Enemy {
     this.sides = sides;
     this.points = points;
     this.rotation = Math.random() * Math.PI * 2;
-    this.rotationSpeed = (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.5);
+    this.rotationSpeed =
+      enemyType === "fast"
+        ? (Math.random() > 0.5 ? 1 : -1) * 3.2
+        : enemyType === "armoured"
+        ? (Math.random() > 0.5 ? 1 : -1) * 0.8
+        : (Math.random() > 0.5 ? 1 : -1) * 1.6;
     this.active = true;
   }
 
@@ -450,6 +456,16 @@ class Enemy {
     ctx.beginPath();
     ctx.arc(0, 0, this.radius * 0.35, 0, Math.PI * 2);
     ctx.fill();
+
+    // Extra armoured plating ring for heavy targets
+    if (this.enemyType === "armoured") {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
 
@@ -520,19 +536,21 @@ class EnemySpawner {
     let archetype;
 
     if (forceScout) {
-      archetype = { radius: 14, speed: 105 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 };
+      archetype = { enemyType: "fast", radius: 13, speed: 135 * this.speedScale, health: 1, color: "#ff2a85", sides: 3, points: 175 };
     } else if (this.levelConfig.level >= 2) {
       archetype =
-        roll < 0.4
-          ? { radius: 14, speed: 105 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Fast Scout
-          : roll < 0.78
-          ? { radius: 18, speed: 78 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 } // Interceptor
-          : { radius: 24, speed: 56 * this.speedScale, health: 3, color: "#a855f7", sides: 8, points: 500 }; // Heavy Cruiser
+        roll < 0.35
+          ? { enemyType: "normal", radius: 16, speed: 85 * this.speedScale, health: 1, color: "#00f0ff", sides: 6, points: 100 }
+          : roll < 0.72
+          ? { enemyType: "fast", radius: 13, speed: 135 * this.speedScale, health: 1, color: "#ff2a85", sides: 3, points: 175 }
+          : { enemyType: "armoured", radius: 23, speed: 55 * this.speedScale, health: 3, color: "#a855f7", sides: 8, points: 400 };
     } else {
       archetype =
-        roll < 0.75
-          ? { radius: 15, speed: 90 * this.speedScale, health: 1, color: "#ff2a85", sides: 4, points: 100 } // Scout
-          : { radius: 18, speed: 70 * this.speedScale, health: 2, color: "#f59e0b", sides: 6, points: 250 }; // Interceptor
+        roll < 0.65
+          ? { enemyType: "normal", radius: 16, speed: 85 * this.speedScale, health: 1, color: "#00f0ff", sides: 6, points: 100 }
+          : roll < 0.9
+          ? { enemyType: "fast", radius: 13, speed: 135 * this.speedScale, health: 1, color: "#ff2a85", sides: 3, points: 175 }
+          : { enemyType: "armoured", radius: 23, speed: 55 * this.speedScale, health: 3, color: "#a855f7", sides: 8, points: 400 };
     }
 
     return new Enemy({
